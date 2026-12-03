@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+import yosys_synth
 from attack import guess_key, score
 from dataset import collect, self_reference
 from locality import SIZES
@@ -124,3 +125,13 @@ def test_attack_beats_copying_on_a_real_circuit():
     row = run_circuit("c1908", samples=600, targets=1, seed=1, max_iter=80)
     assert row["boosted_complete"] > row["copy_complete"]
     assert row["sail_key_accuracy"] > 0.6
+
+
+# ---- yosys backend (skipped when yowasp-yosys is not installed) ----
+
+@pytest.mark.parametrize("name", ["c432", "c1908", "c2670"])
+def test_yosys_keeps_function(name):
+    pytest.importorskip("yowasp_yosys")
+    locked, key = lock_circuit(load(name), 8, seed=1)
+    # c2670 also covers an output that yosys reduces to a constant
+    assert simulate(yosys_synth.resynthesize(locked), key) == simulate(load(name))
