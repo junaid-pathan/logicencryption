@@ -2,6 +2,9 @@
 Builds [post synthesis locality, pre synthesis snapshot] pairs.
 """
 
+import os
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 
 from lock import epic, lock_circuit
@@ -48,11 +51,14 @@ def merge(parts: list) -> dict:
 
 """
 pseudo self referencing: the attacker only has the locked netlist, so treat it as if
-it were the original, lock it again with keys we know, synthesize, and learn from that
+it were the original, lock it again with keys we know, synthesize, and learn from that.
+rounds run in parallel because a real synthesis tool takes seconds per call
 """
-def self_reference(target: dict, samples: int, key_bits: int, seed: int = 0) -> dict:
-    parts = []
-    for round_no in range(-(-samples // key_bits)):
+def self_reference(target: dict, samples: int, key_bits: int, seed: int = 0,
+                   synth=resynthesize) -> dict:
+    def one_round(round_no):
         relocked, key = lock_circuit(target, key_bits, seed=seed + round_no)
-        parts.append(collect(relocked, resynthesize(relocked), list(key)))
-    return merge(parts)
+        return collect(relocked, synth(relocked), list(key))
+
+    with ThreadPoolExecutor(max_workers=os.cpu_count()) as pool:
+        return merge(list(pool.map(one_round, range(-(-samples // key_bits)))))
