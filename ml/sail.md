@@ -37,11 +37,40 @@ Analysis Attack on Hardware Obfuscation".
 From `ml/sail`:
 
     python -m pytest -q test_sail.py
-    python run_sail.py
+    python run_sail.py                  # my toy rules
+    python run_sail.py --synth yosys    # real synthesis (Yosys + ABC)
 
-The full run took about 24 minutes. Needs numpy, scikit-learn and pytest.
+The toy run took about 24 minutes and the Yosys run longer. Needs numpy,
+scikit-learn, pytest, and `pip install yowasp-yosys` (the code imports it
+only when Yosys is actually used).
 
-## Results
+## Results with real synthesis (Yosys + ABC)
+
+These are the ones to quote. Here I first ran the circuit through Yosys, then
+locked it, then ran Yosys again (`sail/yosys_synth.py`).
+
+| Circuit | Key bits | Bits tested | Fully recovered | R-metric | SAIL key accuracy | Simple XNOR=1 guess |
+|---|---|---|---|---|---|---|
+| c1355 | 8 | 32 | 44% | 79% | 72% | 47% |
+| c1908 | 8 | 32 | 38% | 74% | 72% | 50% |
+| c2670 | 8 | 32 | 50% | 79% | 78% | 50% |
+| c3540 | 32 | 128 | 52% | 76% | 69% | 47% |
+| c5315 | 64 | 256 | 64% | 84% | 80% | 49% |
+| c6288 | 64 | 256 | 95% | 98% | 99% | 43% |
+| c7552 | 64 | 256 | 46% | 76% | 71% | 54% |
+| **average** | | | **55%** | **81%** | **77%** | **49%** |
+
+- *R-metric*: partial credit, from the paper (1 wrong gate still counts 0.66).
+- c6288 is very repetitive and pulls the average up.
+- Yosys changed 99% of the spots, so the "did it change?" model has almost
+  nothing to decide here. Its 99% accuracy does not mean much.
+- The paper reports about 75% full recovery and 84% R-metric. Mine is lower on
+  full recovery. The synthesis tool and model details differ, and I have not
+  tested which of those causes the gap.
+
+Side by side numbers are in `sail/results/sail_comparison.csv`.
+
+## Results with my toy rules
 
 4 locked copies of each circuit, 1600 training samples per copy.
 
@@ -62,10 +91,9 @@ The full run took about 24 minutes. Needs numpy, scikit-learn and pytest.
 
 ## What these numbers do not mean
 
-- **They are not a match for the paper.** The paper reports about 75% full recovery
-  with a commercial synthesis flow. Mine is higher, most likely because my three
-  rules are far simpler and more predictable than a real tool.
-- They say nothing yet about netlists made by Design Compiler, Yosys or ABC.
+- The toy numbers are much too optimistic. Three simple rules are easy to learn.
+- Yosys is not the commercial flow the paper used, so this is not an exact repeat.
+- Nothing here says how SAIL does on Design Compiler netlists.
 - The paper does not give network sizes or the input encoding, so I picked them.
 - The change predictor boost made almost no difference here (only c2670 moved).
 - The 8 bit circuits have only 32 tested bits each, so their numbers are rough.
@@ -74,5 +102,5 @@ The full run took about 24 minutes. Needs numpy, scikit-learn and pytest.
 
 ## Next step
 
-Swap `synth.py` for a real synthesis tool such as Yosys or ABC and run it again.
-That is what will show how strong the attack really is.
+Try more training samples and bigger networks on the Yosys data, one change at a
+time, to see what closes the gap to the paper.
